@@ -16,8 +16,11 @@ export const registerNextEpisodeCommand = (controller: DocumentController): Disp
         )
         return
       }
-      const state = controller.get(editor.document.uri.toString())
-      if (state === undefined) return
+      const state = controller.synchronize({
+        text: editor.document.getText(),
+        uri: editor.document.uri.toString(),
+        version: editor.document.version,
+      })
       const plan = planNextEpisode(state.result.document, editor.selection.active.line)
       if (plan.tag === 'no-change') {
         void window.showInformationMessage('No anime is selected at the current line.')
