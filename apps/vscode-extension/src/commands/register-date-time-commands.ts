@@ -19,8 +19,11 @@ const singleCursor = (editor: TextEditor): boolean => {
 }
 
 const dateAtLine = (controller: DocumentController, editor: TextEditor): string | undefined => {
-  const state = controller.get(editor.document.uri.toString())
-  if (state === undefined) return undefined
+  const state = controller.synchronize({
+    text: editor.document.getText(),
+    uri: editor.document.uri.toString(),
+    version: editor.document.version,
+  })
   return state.result.document.dates
     .filter((date) => date.line <= editor.selection.active.line)
     .at(-1)?.value

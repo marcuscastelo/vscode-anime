@@ -15,6 +15,7 @@ export type DocumentController = Readonly<{
   close: (uri: string) => void
   dispose: () => void
   get: (uri: string) => ParsedDocumentState | undefined
+  synchronize: (snapshot: DocumentSnapshot) => ParsedDocumentState
   update: (snapshot: DocumentSnapshot, delayMs?: number) => void
 }>
 
@@ -46,6 +47,14 @@ export const createDocumentController = (
     states.delete(uri)
   }
 
+  const parseSnapshot = (snapshot: DocumentSnapshot): ParsedDocumentState => {
+    const result = dependencies.parse(snapshot.text)
+    const state = { ...snapshot, result, history: toWatchRecords(result.document) }
+    states.set(snapshot.uri, state)
+    dependencies.onParsed(state)
+    return state
+  }
+
   return {
     close,
     dispose: () => {
@@ -53,21 +62,27 @@ export const createDocumentController = (
       states.clear()
     },
     get: (uri) => states.get(uri),
+    synchronize: (snapshot) => {
+      const cached = states.get(snapshot.uri)
+      if (
+        cached !== undefined &&
+        cached.version === snapshot.version &&
+        cached.text === snapshot.text
+      ) {
+        return cached
+      }
+      cancelPending(snapshot.uri)
+      return parseSnapshot(snapshot)
+    },
     update: (snapshot, delayMs = 0) => {
       cancelPending(snapshot.uri)
-      const parseSnapshot = (): void => {
-        const result = dependencies.parse(snapshot.text)
-        const state = { ...snapshot, result, history: toWatchRecords(result.document) }
-        states.set(snapshot.uri, state)
-        dependencies.onParsed(state)
-      }
       if (delayMs <= 0) {
-        parseSnapshot()
+        parseSnapshot(snapshot)
         return
       }
       const handle = dependencies.scheduler.schedule(() => {
         pending.delete(snapshot.uri)
-        parseSnapshot()
+        parseSnapshot(snapshot)
       }, delayMs)
       pending.set(snapshot.uri, handle)
     },
